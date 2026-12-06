@@ -349,7 +349,13 @@ window.ADMUI={toast(m){const t=$('adToast');t.textContent=m;t.style.display='blo
 const toast=m=>ADMUI.toast(m);
 
 // ── the site's word lists and badge rules, loaded invisibly ──
-function loadEngine(){return new Promise((res,rej)=>{const f=$('engine');f.onload=()=>{try{E=f.contentWindow;
+// any error is shown on screen (with the details) instead of the page silently stopping
+const errSeen=new Set();function showErr(where,msg){msg=String(msg||'unknown error');const k=where+msg;if(errSeen.has(k))return;errSeen.add(k);let bx=document.getElementById('adErr');
+  if(!bx){bx=document.createElement('div');bx.id='adErr';bx.style.cssText='position:fixed;left:12px;right:12px;bottom:12px;z-index:200;background:#3a1414;color:#ffd9d3;border:1px solid #e07a6a;border-radius:10px;padding:10px 14px;font:13px/1.4 system-ui,sans-serif;max-height:40vh;overflow:auto';document.body.appendChild(bx);}
+  const l=document.createElement('div');l.textContent='⚠ '+where+': '+msg;bx.appendChild(l);}
+window.addEventListener('error',e=>showErr('Admin page',e.message+(e.filename?' ('+String(e.filename).split('/').pop()+':'+e.lineno+')':'')));
+window.addEventListener('unhandledrejection',e=>showErr('Admin page',e.reason&&e.reason.message||e.reason));
+function loadEngine(){return new Promise((res,rej)=>{const f=$('engine');const tmo=setTimeout(()=>rej(new Error('the site took too long to load (over 40 s)')),40000);f.onload=()=>{clearTimeout(tmo);try{E=f.contentWindow;try{E.addEventListener('error',e=>showErr('Site copy',e.message+' (line '+e.lineno+')'));E.addEventListener('unhandledrejection',e=>{const m=e.reason&&e.reason.message||String(e.reason);if(!/Not logged in as admin|Failed to fetch|HTTP 40[13]/.test(m))showErr('Site copy',m);});}catch(x){}
     const s=E.document.createElement('script');s.textContent=$('engineModule').textContent;E.document.body.appendChild(s);ADM=E.ADM;if(!ADM)throw new Error('admin module didn’t start');
     // the site's styles (names, colours, badge chips, tables) so they look the same here
     E.document.querySelectorAll('style').forEach(st=>{const c=document.createElement('style');c.textContent=st.textContent;document.head.insertBefore(c,document.head.firstChild);});
@@ -529,7 +535,7 @@ function vTools(v){v.innerHTML='<div class="ad-grid">'
   $('tK').onclick=()=>{$('app').classList.add('ad-hide');gateView('setup');};}
 
 // ── start ──
-(async()=>{try{await loadEngine();}catch(e){$('boot').textContent='Couldn’t load ('+e.message+'). Check your internet and refresh.';return;}
+(async()=>{try{await loadEngine();}catch(e){$('boot').textContent='Couldn’t load ('+e.message+'). Check your internet and refresh.';showErr('Loading',e.message);return;}
   $('boot').classList.add('ad-hide');
   try{const s=JSON.parse(sessionStorage.getItem(SS)||'null');if(s&&s.refreshToken){const a=await ADM.refresh(s);if(await enter(a))return;}}catch(e){try{sessionStorage.removeItem(SS);}catch(x){}}
   for(let i=0;i<4;i++){try{vault=await ADM.vaultGet();break;}catch(e){if(/40[13]/.test(e.message)){vault=null;break;}await new Promise(r=>setTimeout(r,1200*(i+1)));}}
